@@ -1,0 +1,6 @@
+{
+  "name": "MediCare — Hospital Admin & Audit",
+  "description": "Clinic administration, doctor credential verification, department capacity management, subscription entitlements, and tamper-resistant security audit logs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
