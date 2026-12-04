@@ -90,6 +90,9 @@ export function createApp(configOverrides = {}, { silentLogger = false } = {}) {
 
   const app = express();
   app.disable('x-powered-by');
+  if (config.isProd) {
+    app.set('trust proxy', 1);
+  }
   app.use(securityHeaders);
   app.use(createCorsMiddleware(config.corsOrigins));
   app.use(createRequestLogger(logger));
