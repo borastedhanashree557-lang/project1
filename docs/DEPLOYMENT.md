@@ -24,6 +24,12 @@
 3. Build frontend: `npm run build` (outputs `dist/`).
 4. Start backend: `cd backend && npm start`.
 
+### Resetting an Existing Admin Password
+The seed password is used only when the database is first initialized. To reset an existing admin without deleting clinic data:
+1. In the backend service environment, temporarily set `ADMIN_RESET_EMAIL` to the existing admin email and `ADMIN_RESET_PASSWORD` to a new password of 12–128 characters.
+2. Open the Render Shell for the backend service and run `npm run admin:reset-password` from the backend root directory.
+3. After the command reports success, remove both temporary `ADMIN_RESET_*` variables and redeploy. The password is stored as a scrypt hash; it is never printed.
+
 ## Health, Logging & Monitoring
 - **Health check:** `GET /api/v1/health` verifies database readiness and returns uptime.
 - **Logging:** Structured JSON logs to stdout with `timestamp`, `level`, `requestId`, `method`, `path`, `status`, `durationMs`, and `tenantId` (sensitive fields redacted).
