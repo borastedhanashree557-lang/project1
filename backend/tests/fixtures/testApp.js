@@ -76,5 +76,5 @@ export async function startTestServer(configOverrides = {}) {
     db.close();
   }
 
-  return { db, config, request, seedForeignTenant, close };
+  return { db, config, baseUrl, request, seedForeignTenant, close };
 }

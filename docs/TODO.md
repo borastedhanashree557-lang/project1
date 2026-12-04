@@ -13,5 +13,5 @@
 - [x] Implement Audit Events, Chain Verification & CSV Export module
 - [x] Add unit & HTTP integration tests (`backend/tests/`)
 - [x] Integrate frontend (`src/`) with `/api/v1/*` and Vite `/api` proxy
-- [x] Run backend tests, frontend lint (`tsc --noEmit`), and production build (`vite build`)
-- [x] Finalize `/docs/REQUIREMENTS.md`, `/docs/CHANGELOG.md`, `/docs/TODO.md`, and `README.md`
+- [x] Run backend tests, live server smoke probe, frontend lint (`tsc --noEmit`), and production build (`vite build`)
+- [x] Finalize `/docs/MEMORY.md`, `/docs/REQUIREMENTS.md`, `/docs/CHANGELOG.md`, `/docs/TODO.md`, and `README.md`

@@ -208,3 +208,61 @@ test('Departments CRUD, subscription downgrade guard, audit chain verification, 
   const restoredChain = await ctx.request('/api/v1/audit-events/verify-chain', { token });
   assert.equal(restoredChain.body.data.valid, true);
 });
+
+test('Validation errors, malformed JSON, 404 routes, demo reset guard, and plan seat cap enforcement', async (t) => {
+  const ctx = await startTestServer({ allowDemoReset: false });
+  t.after(() => ctx.close());
+
+  const login = await ctx.request('/api/v1/auth/login', {
+    method: 'POST',
+    body: { email: 'admin@sahyadri.test', password: 'TestPassword#2026' },
+  });
+  const token = login.body.data.token;
+
+  // Unknown route -> 404 NOT_FOUND
+  const unknown = await ctx.request('/api/v1/nonexistent', { token });
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.body.code, 'NOT_FOUND');
+
+  // Invalid validation payload -> 400 VALIDATION_ERROR
+  const badDept = await ctx.request('/api/v1/departments', {
+    method: 'POST',
+    token,
+    body: { name: 'X', rooms: 'R1', dailySlotCapacity: 2 },
+  });
+  assert.equal(badDept.status, 400);
+  assert.equal(badDept.body.code, 'VALIDATION_ERROR');
+  assert.ok(Array.isArray(badDept.body.errors) && badDept.body.errors.length >= 2);
+
+  // Malformed JSON -> 400 BAD_REQUEST (tested via raw fetch)
+  const rawMalformed = await fetch(`${ctx.baseUrl}/api/v1/departments`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{invalid-json',
+  });
+  const malformedBody = await rawMalformed.json();
+  assert.equal(rawMalformed.status, 400);
+  assert.equal(malformedBody.code, 'BAD_REQUEST');
+
+  // Disabled demo reset -> 403 DEMO_RESET_DISABLED
+  const disabledReset = await ctx.request('/api/v1/clinic/reset-demo', {
+    method: 'POST',
+    token,
+  });
+  assert.equal(disabledReset.status, 403);
+  assert.equal(disabledReset.body.code, 'DEMO_RESET_DISABLED');
+
+  // Enforce PLAN_SEAT_LIMIT_REACHED (422) when verified doctors hit plan.maxDoctors (25 on Pro)
+  ctx.db
+    .prepare("UPDATE departments SET verified_doctors_count = 17 WHERE tenant_id = 'SAHYADRI' AND id = 'dept-gen'")
+    .run();
+  const seatCapRes = await ctx.request('/api/v1/doctors/DOC-1055/verify', {
+    method: 'POST',
+    token,
+  });
+  assert.equal(seatCapRes.status, 422);
+  assert.equal(seatCapRes.body.code, 'PLAN_SEAT_LIMIT_REACHED');
+});

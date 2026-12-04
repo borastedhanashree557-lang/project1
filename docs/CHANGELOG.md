@@ -3,9 +3,9 @@
 ## [2026-12-04]
 
 ### Added
-- Created `/docs` AI context system (`CONTEXT.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `DATABASE.md`, `DECISIONS.md`, `BUSINESS_RULES.md`, `SECURITY.md`, `ERROR_HANDLING.md`, `VALIDATION.md`, `TESTING.md`, `DEPLOYMENT.md`, `CHANGELOG.md`, `TODO.md`).
+- Created `/docs/MEMORY.md` working memory checkpoint and `/docs` AI context system (`CONTEXT.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `DATABASE.md`, `DECISIONS.md`, `BUSINESS_RULES.md`, `SECURITY.md`, `ERROR_HANDLING.md`, `VALIDATION.md`, `TESTING.md`, `DEPLOYMENT.md`, `CHANGELOG.md`, `TODO.md`).
 - Implemented modular Node.js 24 + Express + SQLite (`node:sqlite`) backend under `backend/` (`config`, `constants`, `models`, `utils`, `middlewares`, `validators`, `repositories`, `services`, `controllers`, `routes`, `app.js`, `server.js`).
-- Added unit and HTTP integration test suite in `backend/tests/`.
+- Added unit and HTTP integration test suite in `backend/tests/` (including validation, malformed JSON, 404, disabled demo reset, and plan seat-cap checks).
 - Added frontend API client (`src/services/apiClient.ts`), `LoginScreen.tsx`, and Vite `/api` proxy.
 
 ### Changed
