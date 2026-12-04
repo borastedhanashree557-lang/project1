@@ -20,8 +20,9 @@
 
 ### Production
 1. Set production env vars (`NODE_ENV=production`, strong `JWT_SECRET`, `ALLOW_DEMO_RESET=false`, persistent `DB_PATH`).
-2. Build frontend: `npm run build` (outputs `dist/`).
-3. Start backend: `cd backend && npm start`.
+2. Set the frontend build variable `VITE_API_BASE_URL` to the backend service's public origin (for example, `https://your-backend.onrender.com`) and set backend `CORS_ORIGINS` to include the frontend's public origin. `VITE_API_BASE_URL` is embedded during the build.
+3. Build frontend: `npm run build` (outputs `dist/`).
+4. Start backend: `cd backend && npm start`.
 
 ## Health, Logging & Monitoring
 - **Health check:** `GET /api/v1/health` verifies database readiness and returns uptime.

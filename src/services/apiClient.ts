@@ -9,6 +9,11 @@ import {
 } from '../types/clinic';
 
 const TOKEN_STORAGE_KEY = 'medicare_auth_token';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
 
 export class ApiClientError extends Error {
   status: number;
@@ -51,7 +56,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(apiUrl(path), { ...options, headers });
   const contentType = response.headers.get('content-type') || '';
 
   if (!contentType.includes('application/json')) {
@@ -189,7 +194,7 @@ export const apiClient = {
     const qs = query.toString();
 
     const token = getStoredToken();
-    const res = await fetch(`/api/v1/audit-events/export${qs ? `?${qs}` : ''}`, {
+    const res = await fetch(apiUrl(`/api/v1/audit-events/export${qs ? `?${qs}` : ''}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
