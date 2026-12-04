@@ -1,67 +1,34 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { INITIAL_METRICS, SUBSCRIPTION_PLANS } from '../data/initialClinicData';
 import {
-  INITIAL_AUDIT_EVENTS,
-  INITIAL_DEPARTMENTS,
-  INITIAL_DOCTORS,
-  SUBSCRIPTION_PLANS,
-} from '../data/initialClinicData';
+  ApiClientError,
+  apiClient,
+  getStoredToken,
+  setStoredToken,
+} from '../services/apiClient';
 import {
   AuditCategory,
   AuditEvent,
+  AuthUser,
+  ClinicMetrics,
   Department,
   DoctorProfile,
   SubscriptionPlan,
 } from '../types/clinic';
 
-const STORAGE_KEY = 'medicare_sahyadri_admin_v1';
+export function useClinicAdminState(onNotify?: (message: string) => void) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(getStoredToken()));
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-interface PersistedState {
-  doctors: DoctorProfile[];
-  departments: Department[];
-  auditEvents: AuditEvent[];
-  activePlanId: SubscriptionPlan['id'];
-}
-
-function generateHash(seed: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  const part = (hash >>> 0).toString(16).padStart(8, '0');
-  return (part + part + part + part + part + part).slice(0, 48);
-}
-
-function formatNowTime(): { display: string; iso: string } {
-  const now = new Date();
-  const display = now.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return { display, iso: now.toISOString() };
-}
-
-export function useClinicAdminState() {
-  const [state, setState] = useState<PersistedState>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as PersistedState;
-        if (parsed.doctors && parsed.departments && parsed.auditEvents && parsed.activePlanId) {
-          return parsed;
-        }
-      }
-    } catch {
-      // Ignore corrupted localStorage and fall back to default state
-    }
-    return {
-      doctors: INITIAL_DOCTORS,
-      departments: INITIAL_DEPARTMENTS,
-      auditEvents: INITIAL_AUDIT_EVENTS,
-      activePlanId: 'pro',
-    };
-  });
+  const [doctors, setDoctors] = useState<DoctorProfile[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>(SUBSCRIPTION_PLANS);
+  const [activePlan, setActivePlan] = useState<SubscriptionPlan>(SUBSCRIPTION_PLANS[1]);
+  const [metrics, setMetrics] = useState<ClinicMetrics>(INITIAL_METRICS);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -72,14 +39,6 @@ export function useClinicAdminState() {
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [state]);
-
-  useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     try {
       localStorage.setItem('medicare_theme', isDark ? 'dark' : 'light');
@@ -88,134 +47,149 @@ export function useClinicAdminState() {
     }
   }, [isDark]);
 
-  const appendAuditEvent = useCallback(
-    (
-      prevEvents: AuditEvent[],
-      params: {
-        eventType: string;
-        resourceId: string;
-        actorName?: string;
-        actorId?: string;
-        detailSuffix?: string;
-        category: AuditCategory;
-        summary: string;
+  const handleApiError = useCallback(
+    (err: unknown, fallbackMessage: string) => {
+      if (err instanceof ApiClientError) {
+        if (err.status === 401) {
+          setStoredToken(null);
+          setUser(null);
+        }
+        onNotify?.(err.message);
+        return;
       }
-    ): AuditEvent[] => {
-      const { display, iso } = formatNowTime();
-      const previousHash = prevEvents[0]?.sha256Hash ?? '0000000000000000';
-      const newId = `AUD-${9043 + prevEvents.length}`;
-      const newEvent: AuditEvent = {
-        id: newId,
-        eventType: params.eventType,
-        resourceId: params.resourceId,
-        actorName: params.actorName ?? 'Rajendra Sawant',
-        actorId: params.actorId ?? 'ADM-0012',
-        detailSuffix: params.detailSuffix,
-        category: params.category,
-        timestamp: display,
-        isoTimestamp: iso,
-        ipAddress: '10.24.18.8',
-        tenantId: 'SAHYADRI',
-        isolationStatus: 'Enforced',
-        sha256Hash: generateHash(`${newId}-${params.eventType}-${iso}-${previousHash}`),
-        previousHash,
-        summary: params.summary,
-      };
-      return [newEvent, ...prevEvents];
+      onNotify?.(fallbackMessage);
     },
-    []
+    [onNotify]
   );
 
-  const verifyDoctor = useCallback(
-    (doctorId: string) => {
-      setState((prev) => {
-        const target = prev.doctors.find((d) => d.id === doctorId);
-        if (!target || target.status === 'Verified') return prev;
+  const loadWorkspaceData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [overview, doctorList, departmentList, planList, events] = await Promise.all([
+        apiClient.getOverview(),
+        apiClient.listDoctors(),
+        apiClient.listDepartments(),
+        apiClient.listPlans(),
+        apiClient.listAuditEvents(200),
+      ]);
+      setMetrics(overview.metrics);
+      setActivePlan(overview.activePlan);
+      setDoctors(doctorList);
+      setDepartments(departmentList);
+      setPlans(planList);
+      setAuditEvents(events);
+    } catch (err) {
+      handleApiError(err, 'Failed to load clinic administration data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [handleApiError]);
 
-        const { display } = formatNowTime();
-        const updatedDoctors = prev.doctors.map((doc) =>
-          doc.id === doctorId
-            ? {
-                ...doc,
-                status: 'Verified' as const,
-                verifiedAt: `Today, ${display}`,
-                verifiedBy: 'Rajendra Sawant (ADM-0012)',
-              }
-            : doc
-        );
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      setAuthChecking(false);
+      return;
+    }
 
-        const updatedDepartments = prev.departments.map((dept) => {
-          if (dept.id !== target.departmentId) return dept;
-          const alreadyListed = dept.leadClinicians.some((c) => c.id === target.id);
-          return {
-            ...dept,
-            active: true,
-            verifiedDoctorsCount: dept.verifiedDoctorsCount + 1,
-            utilizationPct: dept.utilizationPct === 0 ? 64 : dept.utilizationPct,
-            headDoctor:
-              dept.headDoctor === 'Pending onboarding' ? target.name : dept.headDoctor,
-            leadClinicians: alreadyListed
-              ? dept.leadClinicians
-              : [
-                  ...dept.leadClinicians,
-                  {
-                    id: target.id,
-                    name: target.name,
-                    mmcReg: target.mmcReg,
-                    shift: '10:00 AM – 02:00 PM',
-                  },
-                ],
-          };
-        });
-
-        const updatedEvents = appendAuditEvent(prev.auditEvents, {
-          eventType: 'DoctorProfileVerified',
-          resourceId: target.id,
-          detailSuffix: target.mmcReg,
-          category: 'Verification',
-          summary: `Verified credentials for ${target.name} (${target.specialty}) under ${target.mmcReg}. Assigned to ${target.specialty} OPD.`,
-        });
-
-        return {
-          ...prev,
-          doctors: updatedDoctors,
-          departments: updatedDepartments,
-          auditEvents: updatedEvents,
-        };
+    let cancelled = false;
+    apiClient
+      .me()
+      .then(async ({ user: profile }) => {
+        if (cancelled) return;
+        setUser(profile);
+        await loadWorkspaceData();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStoredToken(null);
+        setUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecking(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadWorkspaceData]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      setAuthSubmitting(true);
+      setAuthError(null);
+      try {
+        const result = await apiClient.login(email, password);
+        setStoredToken(result.token);
+        setUser(result.user);
+        await loadWorkspaceData();
+      } catch (err) {
+        if (err instanceof ApiClientError) {
+          setAuthError(err.message);
+        } else {
+          setAuthError('Unable to reach backend authentication service.');
+        }
+      } finally {
+        setAuthSubmitting(false);
+      }
     },
-    [appendAuditEvent]
+    [loadWorkspaceData]
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await apiClient.logout();
+    } catch {
+      // Ignore logout network failures
+    } finally {
+      setStoredToken(null);
+      setUser(null);
+      setDoctors([]);
+      setDepartments([]);
+      setAuditEvents([]);
+    }
+  }, []);
+
+  const verifyDoctor = useCallback(
+    async (doctorId: string) => {
+      try {
+        const { doctor, department, auditEvent } = await apiClient.verifyDoctor(doctorId);
+        setDoctors((prev) => prev.map((d) => (d.id === doctor.id ? doctor : d)));
+        setDepartments((prev) => prev.map((dept) => (dept.id === department.id ? department : dept)));
+        setAuditEvents((prev) => [auditEvent, ...prev]);
+        setMetrics((prev) => ({
+          ...prev,
+          verifiedDoctorsCount: prev.verifiedDoctorsCount + 1,
+          pendingApprovalsCount: Math.max(0, prev.pendingApprovalsCount - 1),
+        }));
+        onNotify?.(`${doctor.name} verified and added to ${doctor.specialty}.`);
+      } catch (err) {
+        handleApiError(err, 'Failed to verify doctor profile.');
+      }
+    },
+    [handleApiError, onNotify]
   );
 
   const requestDoctorClarification = useCallback(
-    (doctorId: string, note: string) => {
-      setState((prev) => {
-        const target = prev.doctors.find((d) => d.id === doctorId);
-        if (!target) return prev;
-        const updatedDoctors = prev.doctors.map((doc) =>
-          doc.id === doctorId
-            ? {
-                ...doc,
-                status: 'ClarificationRequested' as const,
-                notes: note.trim() || 'Additional MMC registration document requested.',
-              }
-            : doc
-        );
-        const updatedEvents = appendAuditEvent(prev.auditEvents, {
-          eventType: 'DoctorClarificationRequested',
-          resourceId: target.id,
-          detailSuffix: 'KYC Hold',
-          category: 'Verification',
-          summary: `Placed ${target.name} onboarding on hold: ${note.trim() || 'Clarification requested on MMC credentials.'}`,
-        });
-        return { ...prev, doctors: updatedDoctors, auditEvents: updatedEvents };
-      });
+    async (doctorId: string, note: string) => {
+      try {
+        const { doctor, auditEvent } = await apiClient.requestDoctorClarification(doctorId, note);
+        setDoctors((prev) => prev.map((d) => (d.id === doctor.id ? doctor : d)));
+        setAuditEvents((prev) => [auditEvent, ...prev]);
+        setMetrics((prev) => ({
+          ...prev,
+          pendingApprovalsCount: prev.pendingApprovalsCount,
+        }));
+        onNotify?.(`Clarification requested for ${doctor.name}.`);
+      } catch (err) {
+        handleApiError(err, 'Failed to request clarification.');
+      }
     },
-    [appendAuditEvent]
+    [handleApiError, onNotify]
   );
 
   const addDoctorOnboarding = useCallback(
-    (input: {
+    async (input: {
       name: string;
       specialty: string;
       departmentId: string;
@@ -223,192 +197,135 @@ export function useClinicAdminState() {
       qualification: string;
       experienceYears: number;
     }) => {
-      setState((prev) => {
-        const newId = `DOC-${1057 + prev.doctors.length}`;
-        const newDoctor: DoctorProfile = {
-          id: newId,
+      try {
+        const { doctor, auditEvent } = await apiClient.onboardDoctor({
           name: input.name,
-          specialty: input.specialty,
           departmentId: input.departmentId,
           mmcReg: input.mmcReg,
           qualification: input.qualification,
           experienceYears: input.experienceYears,
-          submittedAt: `Today, ${formatNowTime().display}`,
-          status: 'Pending',
-          documents: {
-            mmcCertificate: true,
-            identityKyc: true,
-            degreeProof: true,
-          },
-          notes: 'Submitted via tenant administrator onboarding desk.',
-        };
-
-        const updatedEvents = appendAuditEvent(prev.auditEvents, {
-          eventType: 'DoctorOnboardingSubmitted',
-          resourceId: newId,
-          detailSuffix: input.mmcReg,
-          category: 'Verification',
-          summary: `Added ${input.name} (${input.specialty}) to credential verification queue.`,
         });
-
-        return {
+        setDoctors((prev) => [doctor, ...prev]);
+        setAuditEvents((prev) => [auditEvent, ...prev]);
+        setMetrics((prev) => ({
           ...prev,
-          doctors: [newDoctor, ...prev.doctors],
-          auditEvents: updatedEvents,
-        };
-      });
+          pendingApprovalsCount: prev.pendingApprovalsCount + 1,
+        }));
+        onNotify?.(`${doctor.name} added to verification queue.`);
+      } catch (err) {
+        handleApiError(err, 'Failed to onboard doctor.');
+      }
     },
-    [appendAuditEvent]
+    [handleApiError, onNotify]
   );
 
   const addDepartment = useCallback(
-    (input: { name: string; rooms: string; dailySlotCapacity: number; headDoctor: string }) => {
-      setState((prev) => {
-        const newDept: Department = {
-          id: `dept-${Date.now().toString(36)}`,
-          name: input.name,
-          rooms: input.rooms,
-          verifiedDoctorsCount: 0,
-          dailySlotCapacity: input.dailySlotCapacity,
-          utilizationPct: 0,
-          headDoctor: input.headDoctor || 'Pending assignment',
-          active: true,
-          leadClinicians: [],
-        };
-
-        const updatedEvents = appendAuditEvent(prev.auditEvents, {
-          eventType: 'DepartmentCreated',
-          resourceId: newDept.id.toUpperCase(),
-          detailSuffix: input.rooms,
-          category: 'Governance',
-          summary: `Created department "${input.name}" allocated to ${input.rooms} with ${input.dailySlotCapacity} daily OPD slots.`,
-        });
-
-        return {
-          ...prev,
-          departments: [...prev.departments, newDept],
-          auditEvents: updatedEvents,
-        };
-      });
+    async (input: { name: string; rooms: string; dailySlotCapacity: number; headDoctor: string }) => {
+      try {
+        const { department, auditEvent } = await apiClient.createDepartment(input);
+        setDepartments((prev) => [...prev, department]);
+        setAuditEvents((prev) => [auditEvent, ...prev]);
+        onNotify?.(`Department "${department.name}" created.`);
+      } catch (err) {
+        handleApiError(err, 'Failed to create department.');
+      }
     },
-    [appendAuditEvent]
+    [handleApiError, onNotify]
   );
 
   const updateDepartment = useCallback(
-    (departmentId: string, updates: { rooms: string; dailySlotCapacity: number; active: boolean }) => {
-      setState((prev) => {
-        const target = prev.departments.find((d) => d.id === departmentId);
-        if (!target) return prev;
-
-        const updatedDepartments = prev.departments.map((d) =>
-          d.id === departmentId ? { ...d, ...updates } : d
-        );
-
-        const updatedEvents = appendAuditEvent(prev.auditEvents, {
-          eventType: 'DepartmentUpdated',
-          resourceId: target.name.replace(/\s+/g, '-').toUpperCase(),
-          detailSuffix: updates.rooms,
-          category: 'Governance',
-          summary: `Updated ${target.name} allocation (${updates.rooms}, ${updates.dailySlotCapacity} slots/day, ${updates.active ? 'Active' : 'Paused'}).`,
-        });
-
-        return {
-          ...prev,
-          departments: updatedDepartments,
-          auditEvents: updatedEvents,
-        };
-      });
+    async (
+      departmentId: string,
+      updates: { rooms: string; dailySlotCapacity: number; active: boolean }
+    ) => {
+      try {
+        const { department, auditEvent } = await apiClient.updateDepartment(departmentId, updates);
+        setDepartments((prev) => prev.map((d) => (d.id === department.id ? department : d)));
+        setAuditEvents((prev) => [auditEvent, ...prev]);
+        onNotify?.('Department capacity & room allocation saved.');
+      } catch (err) {
+        handleApiError(err, 'Failed to update department.');
+      }
     },
-    [appendAuditEvent]
+    [handleApiError, onNotify]
   );
 
   const changeSubscriptionPlan = useCallback(
-    (planId: SubscriptionPlan['id']) => {
-      setState((prev) => {
-        if (prev.activePlanId === planId) return prev;
-        const plan = SUBSCRIPTION_PLANS.find((p) => p.id === planId);
-        if (!plan) return prev;
-
-        const updatedEvents = appendAuditEvent(prev.auditEvents, {
-          eventType: 'SubscriptionPlanUpdated',
-          resourceId: `PLAN-${plan.id.toUpperCase()}`,
-          detailSuffix: plan.name,
-          category: 'Governance',
-          summary: `Tenant subscription updated to ${plan.name} (${plan.priceInr}/${plan.billingCycle}). Entitlements synchronized immediately.`,
-        });
-
-        return {
-          ...prev,
-          activePlanId: planId,
-          auditEvents: updatedEvents,
-        };
-      });
+    async (planId: SubscriptionPlan['id']) => {
+      try {
+        const { activePlan: updatedPlan, auditEvent } = await apiClient.changePlan(planId);
+        setActivePlan(updatedPlan);
+        if (auditEvent) {
+          setAuditEvents((prev) => [auditEvent, ...prev]);
+        }
+        onNotify?.('Tenant subscription plan updated.');
+      } catch (err) {
+        handleApiError(err, 'Failed to switch subscription plan.');
+      }
     },
-    [appendAuditEvent]
+    [handleApiError, onNotify]
   );
 
-  const logAuditExport = useCallback(
-    (count: number) => {
-      setState((prev) => ({
-        ...prev,
-        auditEvents: appendAuditEvent(prev.auditEvents, {
-          eventType: 'AuditLogExported',
-          resourceId: `CSV-${count}ROWS`,
-          detailSuffix: 'SHA-256 Verified',
-          category: 'Security',
-          summary: `Exported ${count} tamper-resistant audit records in CSV format for regulatory compliance review.`,
-        }),
-      }));
+  const exportAuditCsv = useCallback(
+    async (params: { category?: 'All' | AuditCategory; search?: string }) => {
+      try {
+        const { blob, count } = await apiClient.exportAuditCsv(params);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${(user?.tenantId ?? 'sahyadri').toLowerCase()}-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+        const refreshed = await apiClient.listAuditEvents(200);
+        setAuditEvents(refreshed);
+        onNotify?.(`Exported ${count} audit records to CSV.`);
+      } catch (err) {
+        handleApiError(err, 'Failed to export audit logs.');
+      }
     },
-    [appendAuditEvent]
+    [handleApiError, onNotify, user?.tenantId]
   );
 
-  const resetToDefault = useCallback(() => {
-    const fresh: PersistedState = {
-      doctors: INITIAL_DOCTORS,
-      departments: INITIAL_DEPARTMENTS,
-      auditEvents: INITIAL_AUDIT_EVENTS,
-      activePlanId: 'pro',
-    };
-    setState(fresh);
+  const resetToDefault = useCallback(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-    } catch {
-      // Ignore
+      await apiClient.resetDemo();
+      await loadWorkspaceData();
+      onNotify?.('Clinic governance state reset to initial baseline.');
+    } catch (err) {
+      handleApiError(err, 'Failed to reset clinic demo state.');
     }
-  }, []);
+  }, [handleApiError, loadWorkspaceData, onNotify]);
 
-  const verifiedDoctorsCount = useMemo(() => {
-    const verifiedQueueDoctors = state.doctors.filter((d) => d.status === 'Verified').length;
-    return 12 + verifiedQueueDoctors;
-  }, [state.doctors]);
-
-  const pendingApprovalsCount = useMemo(
-    () => state.doctors.filter((d) => d.status === 'Pending').length,
-    [state.doctors]
-  );
-
-  const activePlan = useMemo(
-    () => SUBSCRIPTION_PLANS.find((p) => p.id === state.activePlanId) ?? SUBSCRIPTION_PLANS[1],
-    [state.activePlanId]
-  );
+  const pendingApprovalsCount = doctors.filter((d) => d.status === 'Pending').length;
 
   return {
-    doctors: state.doctors,
-    departments: state.departments,
-    auditEvents: state.auditEvents,
+    user,
+    authChecking,
+    authSubmitting,
+    authError,
+    loading,
+    doctors,
+    departments,
+    auditEvents,
+    plans,
     activePlan,
-    verifiedDoctorsCount,
+    metrics,
+    verifiedDoctorsCount: metrics.verifiedDoctorsCount,
     pendingApprovalsCount,
     isDark,
     toggleDark: () => setIsDark((d) => !d),
+    login,
+    logout,
     verifyDoctor,
     requestDoctorClarification,
     addDoctorOnboarding,
     addDepartment,
     updateDepartment,
     changeSubscriptionPlan,
-    logAuditExport,
+    exportAuditCsv,
     resetToDefault,
   };
 }

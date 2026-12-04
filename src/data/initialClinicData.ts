@@ -1,4 +1,15 @@
-import { AuditEvent, Department, DoctorProfile, SubscriptionPlan } from '../types/clinic';
+import { AuditEvent, ClinicMetrics, Department, DoctorProfile, SubscriptionPlan } from '../types/clinic';
+
+export const INITIAL_METRICS: ClinicMetrics = {
+  verifiedDoctorsCount: 12,
+  pendingApprovalsCount: 2,
+  registeredPatientsCount: 1482,
+  monthlyAppointmentsCount: 640,
+  slotCompletionPct: 98.4,
+  encryptedStorageUsedGb: 18.4,
+  crossTenantIsolationPct: 100,
+  unauthorizedAttempts: 0,
+};
 
 export const INITIAL_DOCTORS: DoctorProfile[] = [
   {

@@ -1,0 +1,16 @@
+# Backend Requirements
+
+Derived from [metadata.json](file:///c:/Users/Student/Downloads/zip/metadata.json) and the existing frontend ([src/](file:///c:/Users/Student/Downloads/zip/src)). Items without an explicit PRD file are marked `[ASSUMPTION]`.
+
+| ID | Description | Source | Priority | Backend Impact | Status |
+|---|---|---|---|---|---|
+| REQ-001 | Authenticate clinic tenant administrators and derive `actorId`, `actorName`, `role`, and `tenantId` from verified credentials. `[ASSUMPTION]` | Security baseline + `TopNavHeader.tsx` | High | `auth` module, JWT middleware, `users` & `tenants` tables | Completed |
+| REQ-002 | Serve clinic governance overview metrics (verified doctors count, pending approvals count, registered patients, monthly appointments, slot completion %, isolation status) scoped to the authenticated tenant. | `OverviewPanel.tsx` | High | `clinic` overview API + `tenants` table | Completed |
+| REQ-003 | List doctor credential profiles with status filtering (`all` / `pending` / `Verified` / `ClarificationRequested`) and retrieve individual dossiers. | `OverviewPanel.tsx`, `Modals.tsx` | High | `GET /api/v1/doctors`, `GET /api/v1/doctors/:id`, `doctors` table | Completed |
+| REQ-004 | Onboard new doctor profiles into the verification queue with MMC registration, qualification, experience, and department assignment. | `OnboardDoctorModal` (`Modals.tsx`) | High | `POST /api/v1/doctors` + `DoctorOnboardingSubmitted` audit event | Completed |
+| REQ-005 | Verify pending/on-hold doctor profiles (enforcing subscription seat caps), activate and update the assigned department (`verifiedDoctorsCount`, `headDoctor`, `leadClinicians`), and append a `DoctorProfileVerified` audit event atomically. | `useClinicAdminState.ts`, `DoctorReviewModal` | High | `POST /api/v1/doctors/:id/verify` inside DB transaction | Completed |
+| REQ-006 | Place doctor profiles on hold with a clarification note and append a `DoctorClarificationRequested` audit event. | `DoctorReviewModal`, `useClinicAdminState.ts` | High | `POST /api/v1/doctors/:id/clarification` | Completed |
+| REQ-007 | List and filter clinic departments (`search`, `status`), create new departments, and update room allocation, daily OPD slot capacity, and active status with `DepartmentCreated`/`DepartmentUpdated` audit events. | `DepartmentsPanel.tsx` | High | `departments` & `department_clinicians` tables + `departments` APIs | Completed |
+| REQ-008 | List subscription plans (`starter`, `pro`, `enterprise`), view current tenant plan & entitlement usage, and switch plans with `SubscriptionPlanUpdated` audit logging. | `AuditPlanPanel.tsx`, `PlanSelectorModal` | High | `subscription_plans` table + `subscriptions` APIs | Completed |
+| REQ-009 | Maintain an append-only, tamper-resistant SHA-256 hash-chained audit log scoped by `tenantId`, supporting category/search filtering, pagination, chain verification, and CSV export with `AuditLogExported` event logging. | `AuditPlanPanel.tsx`, `AuditInspectorModal`, `useClinicAdminState.ts` | High | `audit_events` table + `audit` APIs + SHA-256 chain utility | Completed |
+| REQ-010 | Support resetting tenant demo state to baseline seed data in controlled/demo environments. `[ASSUMPTION]` | `TopNavHeader.tsx` (`onResetDemo`) | Low | `POST /api/v1/clinic/reset-demo` gated by `ALLOW_DEMO_RESET` | Completed |

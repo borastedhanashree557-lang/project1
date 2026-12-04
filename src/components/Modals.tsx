@@ -474,6 +474,7 @@ export const OnboardDoctorModal: React.FC<OnboardDoctorModalProps> = ({
 /* 4. Plan Selector Modal */
 interface PlanSelectorModalProps {
   open: boolean;
+  plans?: SubscriptionPlan[];
   activePlanId: SubscriptionPlan['id'];
   onClose: () => void;
   onSelectPlan: (planId: SubscriptionPlan['id']) => void;
@@ -481,6 +482,7 @@ interface PlanSelectorModalProps {
 
 export const PlanSelectorModal: React.FC<PlanSelectorModalProps> = ({
   open,
+  plans = SUBSCRIPTION_PLANS,
   activePlanId,
   onClose,
   onSelectPlan,
@@ -521,7 +523,7 @@ export const PlanSelectorModal: React.FC<PlanSelectorModalProps> = ({
         </div>
 
         <div className="p-gutter-lg grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-          {SUBSCRIPTION_PLANS.map((plan) => {
+          {plans.map((plan) => {
             const isCurrent = plan.id === activePlanId;
             return (
               <div

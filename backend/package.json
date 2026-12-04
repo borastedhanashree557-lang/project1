@@ -1,0 +1,19 @@
+{
+  "name": "medicare-admin-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MediCare Hospital Admin & Audit REST API backend",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test tests/unit/*.test.js tests/integration/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

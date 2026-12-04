@@ -59,6 +59,26 @@ export interface Department {
   }[];
 }
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  tenantId: string;
+  tenantName: string;
+}
+
+export interface ClinicMetrics {
+  verifiedDoctorsCount: number;
+  pendingApprovalsCount: number;
+  registeredPatientsCount: number;
+  monthlyAppointmentsCount: number;
+  slotCompletionPct: number;
+  encryptedStorageUsedGb: number;
+  crossTenantIsolationPct: number;
+  unauthorizedAttempts: number;
+}
+
 export interface SubscriptionPlan {
   id: 'starter' | 'pro' | 'enterprise';
   name: string;

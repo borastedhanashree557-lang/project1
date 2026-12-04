@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { AuditEvent, Department, DoctorProfile, SubscriptionPlan } from '../types/clinic';
+import {
+  AuditEvent,
+  ClinicMetrics,
+  Department,
+  DoctorProfile,
+  SubscriptionPlan,
+} from '../types/clinic';
 
 interface OverviewPanelProps {
   doctors: DoctorProfile[];
   departments: Department[];
   auditEvents: AuditEvent[];
+  metrics: ClinicMetrics;
   verifiedDoctorsCount: number;
   pendingApprovalsCount: number;
   activePlan: SubscriptionPlan;
@@ -18,6 +25,7 @@ interface OverviewPanelProps {
 export const OverviewPanel: React.FC<OverviewPanelProps> = ({
   doctors,
   auditEvents,
+  metrics,
   verifiedDoctorsCount,
   pendingApprovalsCount,
   activePlan,
@@ -89,7 +97,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
               Registered patients
             </p>
             <p className="font-display text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-              1,482
+              {metrics.registeredPatientsCount.toLocaleString()}
             </p>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
               Tenant-isolated records
@@ -101,10 +109,10 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
               Monthly appointments
             </p>
             <p className="font-display text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-              640
+              {metrics.monthlyAppointmentsCount.toLocaleString()}
             </p>
             <p className="font-body text-body-md text-success dark:text-dark-primary tabular-nums mt-0.5">
-              98.4% slot completion
+              {metrics.slotCompletionPct}% slot completion
             </p>
           </article>
 
@@ -113,10 +121,10 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
               Cross-tenant isolation
             </p>
             <p className="font-display text-headline-lg text-light-primary dark:text-dark-primary tabular-nums mt-1">
-              100%
+              {metrics.crossTenantIsolationPct}%
             </p>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-              0 unauthorized attempts
+              {metrics.unauthorizedAttempts} unauthorized attempts
             </p>
           </article>
         </div>

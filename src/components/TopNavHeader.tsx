@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AdminTab } from '../types/clinic';
+import { AdminTab, AuthUser } from '../types/clinic';
 
 interface TopNavHeaderProps {
   activeTab: AdminTab;
@@ -7,6 +7,8 @@ interface TopNavHeaderProps {
   isDark: boolean;
   onToggleDark: () => void;
   onResetDemo: () => void;
+  onLogout: () => void;
+  user: AuthUser;
   pendingCount: number;
 }
 
@@ -22,8 +24,16 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
   isDark,
   onToggleDark,
   onResetDemo,
+  onLogout,
+  user,
   pendingCount,
 }) => {
+  const initials = user.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -71,7 +81,7 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
             >
               domain
             </span>
-            <span>Sahyadri Care Clinic · Tenant Admin</span>
+            <span>{user.tenantName} · Tenant Admin</span>
           </span>
         </div>
 
@@ -112,14 +122,14 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
             className="flex items-center gap-gutter-sm pl-2 pr-3 py-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
           >
             <span className="w-7 h-7 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-label text-label-md shrink-0">
-              RS
+              {initials}
             </span>
             <div className="hidden sm:flex flex-col items-start leading-none text-left">
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
-                Rajendra Sawant
+                {user.name}
               </span>
               <span className="font-mono text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">
-                ADM-0012
+                {user.id}
               </span>
             </div>
             <span
@@ -137,10 +147,10 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
             >
               <div className="px-3 py-2 border-b border-light-surface-container dark:border-dark-surface-container-high">
                 <p className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                  Rajendra Sawant
+                  {user.name}
                 </p>
                 <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Tenant Administrator · SAHYADRI
+                  Tenant Administrator · {user.tenantId}
                 </p>
               </div>
 
@@ -174,6 +184,21 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
                     restart_alt
                   </span>
                   <span>Reset clinic demo state</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full px-3 py-2 rounded-md text-left font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container flex items-center gap-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    logout
+                  </span>
+                  <span>Sign out</span>
                 </button>
               </div>
             </div>

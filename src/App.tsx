@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { AuditPlanPanel } from './components/AuditPlanPanel';
 import { DepartmentsPanel } from './components/DepartmentsPanel';
+import { LoginScreen } from './components/LoginScreen';
 import {
   AuditInspectorModal,
   DoctorReviewModal,
@@ -13,54 +14,66 @@ import { useClinicAdminState } from './hooks/useClinicAdminState';
 import { AdminTab, AuditEvent, DoctorProfile } from './types/clinic';
 
 export default function App() {
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  }, []);
+
   const {
+    user,
+    authChecking,
+    authSubmitting,
+    authError,
+    loading,
     doctors,
     departments,
     auditEvents,
+    plans,
     activePlan,
+    metrics,
     verifiedDoctorsCount,
     pendingApprovalsCount,
     isDark,
     toggleDark,
+    login,
+    logout,
     verifyDoctor,
     requestDoctorClarification,
     addDoctorOnboarding,
     addDepartment,
     updateDepartment,
     changeSubscriptionPlan,
-    logAuditExport,
+    exportAuditCsv,
     resetToDefault,
-  } = useClinicAdminState();
+  } = useClinicAdminState(showToast);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [inspectedAudit, setInspectedAudit] = useState<AuditEvent | null>(null);
   const [inspectedDoctor, setInspectedDoctor] = useState<DoctorProfile | null>(null);
   const [onboardOpen, setOnboardOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3200);
-  };
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant font-body text-body-lg">
+        Verifying session...
+      </div>
+    );
+  }
 
-  const handleVerifyDoctor = (doctorId: string) => {
-    const doc = doctors.find((d) => d.id === doctorId);
-    verifyDoctor(doctorId);
-    if (doc) {
-      showToast(`${doc.name} verified and added to ${doc.specialty}.`);
-    }
-  };
-
-  const handleClarification = (doctorId: string, note: string) => {
-    const doc = doctors.find((d) => d.id === doctorId);
-    requestDoctorClarification(doctorId, note);
-    if (doc) {
-      showToast(`Clarification requested for ${doc.name}.`);
-    }
-  };
+  if (!user) {
+    return (
+      <LoginScreen
+        onLogin={login}
+        errorMessage={authError}
+        submitting={authSubmitting}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
@@ -69,56 +82,56 @@ export default function App() {
         onTabChange={setActiveTab}
         isDark={isDark}
         onToggleDark={toggleDark}
-        onResetDemo={() => {
-          resetToDefault();
-          showToast('Clinic governance state reset to initial baseline.');
-        }}
+        onResetDemo={resetToDefault}
+        onLogout={logout}
+        user={user}
         pendingCount={pendingApprovalsCount}
       />
 
       <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 md:px-page-margin py-gutter-xl flex flex-col gap-gutter-xl">
-        {activeTab === 'overview' && (
-          <OverviewPanel
-            doctors={doctors}
-            departments={departments}
-            auditEvents={auditEvents}
-            verifiedDoctorsCount={verifiedDoctorsCount}
-            pendingApprovalsCount={pendingApprovalsCount}
-            activePlan={activePlan}
-            onVerifyDoctor={handleVerifyDoctor}
-            onInspectDoctor={setInspectedDoctor}
-            onOpenOnboardModal={() => setOnboardOpen(true)}
-            onInspectAudit={setInspectedAudit}
-            onNavigateToAudit={() => setActiveTab('audit')}
-          />
-        )}
+        {loading && doctors.length === 0 ? (
+          <div className="p-gutter-xl text-center font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Loading clinic governance workspace...
+          </div>
+        ) : (
+          <>
+            {activeTab === 'overview' && (
+              <OverviewPanel
+                doctors={doctors}
+                departments={departments}
+                auditEvents={auditEvents}
+                metrics={metrics}
+                verifiedDoctorsCount={verifiedDoctorsCount}
+                pendingApprovalsCount={pendingApprovalsCount}
+                activePlan={activePlan}
+                onVerifyDoctor={verifyDoctor}
+                onInspectDoctor={setInspectedDoctor}
+                onOpenOnboardModal={() => setOnboardOpen(true)}
+                onInspectAudit={setInspectedAudit}
+                onNavigateToAudit={() => setActiveTab('audit')}
+              />
+            )}
 
-        {activeTab === 'departments' && (
-          <DepartmentsPanel
-            departments={departments}
-            onAddDepartment={(input) => {
-              addDepartment(input);
-              showToast(`Department "${input.name}" created.`);
-            }}
-            onUpdateDepartment={(id, updates) => {
-              updateDepartment(id, updates);
-              showToast('Department capacity & room allocation saved.');
-            }}
-          />
-        )}
+            {activeTab === 'departments' && (
+              <DepartmentsPanel
+                departments={departments}
+                onAddDepartment={addDepartment}
+                onUpdateDepartment={updateDepartment}
+              />
+            )}
 
-        {activeTab === 'audit' && (
-          <AuditPlanPanel
-            activePlan={activePlan}
-            verifiedDoctorsCount={verifiedDoctorsCount}
-            auditEvents={auditEvents}
-            onInspectAudit={setInspectedAudit}
-            onOpenPlanModal={() => setPlanModalOpen(true)}
-            onExportAuditCsv={(count) => {
-              logAuditExport(count);
-              showToast(`Exported ${count} audit records to CSV.`);
-            }}
-          />
+            {activeTab === 'audit' && (
+              <AuditPlanPanel
+                activePlan={activePlan}
+                metrics={metrics}
+                verifiedDoctorsCount={verifiedDoctorsCount}
+                auditEvents={auditEvents}
+                onInspectAudit={setInspectedAudit}
+                onOpenPlanModal={() => setPlanModalOpen(true)}
+                onExportAuditCsv={exportAuditCsv}
+              />
+            )}
+          </>
         )}
       </main>
 
@@ -131,28 +144,23 @@ export default function App() {
       <DoctorReviewModal
         doctor={inspectedDoctor}
         onClose={() => setInspectedDoctor(null)}
-        onVerify={handleVerifyDoctor}
-        onRequestClarification={handleClarification}
+        onVerify={verifyDoctor}
+        onRequestClarification={requestDoctorClarification}
       />
 
       <OnboardDoctorModal
         open={onboardOpen}
         departments={departments}
         onClose={() => setOnboardOpen(false)}
-        onSubmit={(input) => {
-          addDoctorOnboarding(input);
-          showToast(`${input.name} added to verification queue.`);
-        }}
+        onSubmit={addDoctorOnboarding}
       />
 
       <PlanSelectorModal
         open={planModalOpen}
+        plans={plans}
         activePlanId={activePlan.id}
         onClose={() => setPlanModalOpen(false)}
-        onSelectPlan={(planId) => {
-          changeSubscriptionPlan(planId);
-          showToast('Tenant subscription plan updated.');
-        }}
+        onSelectPlan={changeSubscriptionPlan}
       />
 
       {/* Non-intrusive Action Feedback Toast */}

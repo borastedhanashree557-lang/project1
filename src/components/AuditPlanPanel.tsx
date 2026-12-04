@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { AuditCategory, AuditEvent, SubscriptionPlan } from '../types/clinic';
+import { AuditCategory, AuditEvent, ClinicMetrics, SubscriptionPlan } from '../types/clinic';
 
 interface AuditPlanPanelProps {
   activePlan: SubscriptionPlan;
+  metrics: ClinicMetrics;
   verifiedDoctorsCount: number;
   auditEvents: AuditEvent[];
   onInspectAudit: (event: AuditEvent) => void;
   onOpenPlanModal: () => void;
-  onExportAuditCsv: (count: number) => void;
+  onExportAuditCsv: (params: { category: 'All' | AuditCategory; search: string }) => void;
 }
 
 const CATEGORIES: ('All' | AuditCategory)[] = [
@@ -21,6 +22,7 @@ const CATEGORIES: ('All' | AuditCategory)[] = [
 
 export const AuditPlanPanel: React.FC<AuditPlanPanelProps> = ({
   activePlan,
+  metrics,
   verifiedDoctorsCount,
   auditEvents,
   onInspectAudit,
@@ -46,45 +48,7 @@ export const AuditPlanPanel: React.FC<AuditPlanPanelProps> = ({
   }, [auditEvents, category, search]);
 
   const handleDownloadCsv = () => {
-    const header = [
-      'Audit ID',
-      'Event Type',
-      'Resource ID',
-      'Category',
-      'Actor Name',
-      'Actor ID',
-      'Tenant',
-      'Isolation Status',
-      'Timestamp',
-      'SHA-256 Hash',
-    ];
-    const rows = filteredEvents.map((ev) =>
-      [
-        ev.id,
-        ev.eventType,
-        ev.resourceId,
-        ev.category,
-        ev.actorName,
-        ev.actorId,
-        ev.tenantId,
-        ev.isolationStatus,
-        ev.isoTimestamp,
-        ev.sha256Hash,
-      ]
-        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
-        .join(',')
-    );
-    const csvContent = [header.join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `sahyadri-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    onExportAuditCsv(filteredEvents.length);
+    onExportAuditCsv({ category, search });
   };
 
   const seatPct = activePlan.maxDoctors
@@ -151,13 +115,15 @@ export const AuditPlanPanel: React.FC<AuditPlanPanelProps> = ({
             <div className="flex items-center justify-between font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <span>Encrypted storage</span>
               <span className="font-mono tabular-nums text-light-on-surface dark:text-dark-on-surface">
-                18.4 / {activePlan.storageGb} GB
+                {metrics.encryptedStorageUsedGb} / {activePlan.storageGb} GB
               </span>
             </div>
             <div className="mt-2 h-1.5 w-full rounded-full bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
               <div
                 className="h-full rounded-full bg-light-primary dark:bg-dark-primary"
-                style={{ width: `${Math.min(100, Math.round((18.4 / activePlan.storageGb) * 100))}%` }}
+                style={{
+                  width: `${Math.min(100, Math.round((metrics.encryptedStorageUsedGb / activePlan.storageGb) * 100))}%`,
+                }}
               />
             </div>
           </div>
@@ -167,7 +133,8 @@ export const AuditPlanPanel: React.FC<AuditPlanPanelProps> = ({
               Patient records
             </p>
             <p className="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-              1,482 active · {activePlan.id === 'starter' ? '1,000 cap' : 'Unlimited'}
+              {metrics.registeredPatientsCount.toLocaleString()} active ·{' '}
+              {activePlan.id === 'starter' ? '1,000 cap' : 'Unlimited'}
             </p>
           </div>
 

@@ -1,20 +1,48 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# MediCare — Hospital Admin & Audit
 
-# Run and deploy your AI Studio app
+Multi-tenant clinic administration, doctor credential verification, department OPD capacity management, subscription entitlements, and tamper-resistant SHA-256 hash-chained audit logs.
 
-This contains everything you need to run your app locally.
+## Tech Stack
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4
+- **Backend:** Node.js 24 (ESM), Express 4, SQLite (`node:sqlite`), `node:crypto`, `node:test`
 
-View your app in AI Studio: https://ai.studio/apps/2e328359-4a46-4cd8-b724-d65a5f8053d4
+## Requirements
+- Node.js `>=24.0.0`
 
-## Run Locally
+## Installation & Environment Setup
+1. Install dependencies at the repo root:
+   ```bash
+   npm install
+   ```
+2. Configure backend environment:
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
 
-**Prerequisites:**  Node.js
+## Running Locally
+1. Start the backend API (`http://localhost:4000`):
+   ```bash
+   cd backend
+   npm run dev
+   ```
+2. Start the frontend (`http://localhost:3000`, proxies `/api` to `4000`):
+   ```bash
+   npm run dev
+   ```
 
+## Testing & Verification
+- Backend unit & integration tests:
+  ```bash
+  cd backend
+  npm test
+  ```
+- Frontend type-check & build:
+  ```bash
+  npm run lint
+  npm run build
+  ```
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Project Structure & Documentation
+- `backend/` — Layered Express API (`config`, `routes`, `controllers`, `services`, `repositories`, `models`, `middlewares`, `validators`, `utils`, `tests`)
+- `src/` — React frontend
+- `docs/` — AI context, requirements, architecture, [API_CONTRACT.md](docs/API_CONTRACT.md), database schema, security, and decisions
